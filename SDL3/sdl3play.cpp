@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2016-2026 WangBin <wbsecg1 at gmail.com>
+ * AI participated
  * MDK SDK with SDL3 example
  */
 #include <mdk/Player.h>
@@ -51,7 +52,7 @@ void parse_options(const char* opts, Func cb)
 }
 
 struct NativeSurfaceInfo {
-    void* handle = nullptr;
+    Player::NativeSurface surface{};
     Player::SurfaceType type = Player::SurfaceType::Auto;
 };
 
@@ -60,17 +61,19 @@ NativeSurfaceInfo nativeSurface(SDL_Window* window)
     NativeSurfaceInfo ns;
     const auto props = SDL_GetWindowProperties(window);
 #if defined(SDL_PLATFORM_WIN32)
-    ns.handle = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+    ns.surface.window = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
 #elif defined(SDL_PLATFORM_MACOS)
-    ns.handle = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+    ns.surface.window = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
 #elif defined(SDL_PLATFORM_LINUX)
     const auto* driver = SDL_GetCurrentVideoDriver();
     if (driver && std::strcmp(driver, "x11") == 0) {
         const auto xwin = SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
-        ns.handle = reinterpret_cast<void*>(static_cast<uintptr_t>(xwin));
+        ns.surface.window = reinterpret_cast<void*>(static_cast<uintptr_t>(xwin));
+        ns.surface.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
         ns.type = Player::SurfaceType::X11;
     } else if (driver && std::strcmp(driver, "wayland") == 0) {
-        ns.handle = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);
+        ns.surface.window = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);
+        ns.surface.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
         ns.type = Player::SurfaceType::Wayland;
     }
 #endif
@@ -257,9 +260,9 @@ int main(int argc, const char *argv[])
         player.setVideoSurfaceSize(w, h);
     } else {
         const auto ns = nativeSurface(window);
-        if (ns.handle) {
-            player.setRenderAPI(ra, ns.handle);
-            player.updateNativeSurface(ns.handle, w, h, ns.type);
+        if (ns.surface.window) {
+            player.setRenderAPI(ra, ns.surface.window);
+            player.updateNativeSurface(ns.surface, w, h, ns.type);
         } else {
             std::fprintf(stderr, "No SDL native surface handle available for selected backend\n");
         }
@@ -288,8 +291,8 @@ int main(int argc, const char *argv[])
             SDL_GetWindowSizeInPixels(window, &w, &h);
             if (ra) {
                 const auto ns = nativeSurface(window);
-                if (ns.handle)
-                    player.updateNativeSurface(ns.handle, w, h, ns.type);
+                if (ns.surface.window)
+                    player.updateNativeSurface(ns.surface, w, h, ns.type);
             } else {
                 player.setVideoSurfaceSize(w, h);
             }

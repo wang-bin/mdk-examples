@@ -1,7 +1,9 @@
 /*
- * Copyright (c) 2017-2019 WangBin <wbsecg1 at gmail.com>
+ * Copyright (c) 2017-2026 WangBin <wbsecg1 at gmail.com>
+ * AI participated
  */
 #include <cassert>
+#include <cstdint>
 #include <cstring>
 extern "C" {
 #include<GL/glx.h>
@@ -33,7 +35,10 @@ int main(int argc, char** argv)
     MDK_NS::Player player;
     if (cv)
         player.setDecoders(MediaType::Video, {cv});
-    player.updateNativeSurface((void*)win, -1, -1, MDK_NS::Player::SurfaceType::X11);
+    player.updateNativeSurface(Player::NativeSurface{
+        .window = (void*)(uintptr_t)win,
+        .display = dpy,
+    }, -1, -1, Player::SurfaceType::X11);
     player.setVideoSurfaceSize(800, 450);
     player.setMedia(argv[argc-1]);
     player.set(MDK_NS::State::Playing);

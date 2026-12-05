@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2026 WangBin <wbsecg1 at gmail.com>
+ * AI participated
  * MDK SDK example of multiple players
  */
 
@@ -50,6 +51,8 @@ _Pragma("weak glfwPlatformSupported")
 _Pragma("weak glfwGetPlatform")
 # endif
 #endif
+
+#include "native_surface.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -363,21 +366,13 @@ int main(int argc, const char*  argv[])
         glfwShowWindow(win[i]);
 
         if (ra) {
-            auto surface_type = MDK_NS::Player::SurfaceType::Auto;
-#if defined(_WIN32)
-            auto hwnd = glfwGetWin32Window(win[0]);
-#elif defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)
-            auto hwnd = glfwGetCocoaWindow(win[0]);
-#elif defined(GLFW_EXPOSE_NATIVE_X11)
-            Window hwnd = 0;
-            if (!platform || platform == GLFW_PLATFORM_X11) {
-                if (glfwGetX11Window)
-                    hwnd = glfwGetX11Window(win[0]);
-                surface_type = MDK_NS::Player::SurfaceType::X11;
+            const auto [surface, type] = glfw_example::nativeSurface(win[i], platform);
+            if (!surface.window || (type == Player::SurfaceType::Wayland && ra->type() != RenderAPI::Vulkan)) {
+                fprintf(stderr, "No compatible GLFW native window for the selected render API\n");
+                return EXIT_FAILURE;
             }
-#endif
-            player->setRenderAPI(ra, (void*)hwnd);
-            player->updateNativeSurface((void*)hwnd, -1, -1, surface_type);
+            player->setRenderAPI(ra, surface.window);
+            player->updateNativeSurface(surface, -1, -1, type);
             //player.showSurface(); // let glfw process events. event handling in mdk is only implemented in win32 and x11 for now
             //exit(EXIT_SUCCESS);
         }

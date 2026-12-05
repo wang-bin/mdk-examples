@@ -1,6 +1,7 @@
 
 /*
- * Copyright (c) 2016-2025 WangBin <wbsecg1 at gmail.com>
+ * Copyright (c) 2016-2026 WangBin <wbsecg1 at gmail.com>
+ * AI participated
  * MDK SDK + GLFW example
  */
 #pragma optimize( "", off )
@@ -57,9 +58,24 @@ using namespace Microsoft::WRL; //ComPtr
 #include <GLFW/glfw3native.h>
 #include "prettylog.h"
 
+#ifdef _Pragma
+# if (GLFW_VERSION_MAJOR > 3 ||  GLFW_VERSION_MINOR > 2)
+_Pragma("weak glfwSetWindowContentScaleCallback")
+_Pragma("weak glfwGetWindowContentScale")
+_Pragma("weak glfwGetX11Display")
+_Pragma("weak glfwGetX11Window")
+_Pragma("weak glfwGetWaylandDisplay")
+_Pragma("weak glfwGetWaylandWindow")
+# endif
+#endif
+
+#include "native_surface.h"
+
 using namespace MDK_NS;
 
 void* vid = nullptr;
+Player::NativeSurface native_surface{};
+Player::SurfaceType native_surface_type = Player::SurfaceType::Auto;
 
 void parse_options(const char* opts, function<void(const char* opts, const char*)> cb)
 {
@@ -282,7 +298,7 @@ int main(int argc, const char** argv)
 #endif
         printf("************framebuffer size changed: %dx%d, scale: %f***********\n", w, h, xscale);
         if (vid)
-            p->updateNativeSurface(vid, w, h); // for x11. win32/cocoa can detect size change
+            p->updateNativeSurface(native_surface, w, h, native_surface_type); // for x11/wayland. win32/cocoa can detect size change
         else
             p->setVideoSurfaceSize(w, h);
     });
@@ -329,15 +345,16 @@ int main(int argc, const char** argv)
     }
 
     if (ra) {
-        auto surface_type = MDK_NS::Player::SurfaceType::Auto;
-#if defined(_WIN32)
-        auto hwnd = glfwGetWin32Window(win);
-#elif defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)
-        auto hwnd = glfwGetCocoaWindow(win);
-#endif
-        vid = (void*)hwnd;
+        const auto [surface, type] = glfw_example::nativeSurface(win);
+        if (!surface.window || (type == Player::SurfaceType::Wayland && ra->type() != RenderAPI::Vulkan)) {
+            fprintf(stderr, "No compatible GLFW native window for the selected render API\n");
+            return EXIT_FAILURE;
+        }
+        native_surface = surface;
+        native_surface_type = type;
+        vid = native_surface.window;
         player.setRenderAPI(ra, vid);
-        player.updateNativeSurface(vid, fw /*-1*/, fh /*-1*/, surface_type);
+        player.updateNativeSurface(native_surface, fw /*-1*/, fh /*-1*/, native_surface_type);
         //player.showSurface(); // let glfw process events. event handling in mdk is only implemented in win32 and x11 for now
         //exit(EXIT_SUCCESS);
     }
