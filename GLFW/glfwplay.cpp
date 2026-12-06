@@ -796,6 +796,7 @@ int main(int argc, const char** argv)
 #endif
         printf("************framebuffer size changed: %dx%d, scale: %f***********\n", w, h, xscale);
         if (vid) {
+            native_surface.resize(w, h);
             p->updateNativeSurface(vid, w, h, native_surface.type);
         } else
             p->setVideoSurfaceSize(w, h);

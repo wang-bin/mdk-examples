@@ -1,7 +1,9 @@
 /*
- * Copyright (c) 2017-2019 WangBin <wbsecg1 at gmail.com>
+ * Copyright (c) 2017-2026 WangBin <wbsecg1 at gmail.com>
+ * AI participated
  */
 #include <cassert>
+#include <cstdint>
 #include <cstring>
 extern "C" {
 #include<GL/glx.h>
@@ -18,6 +20,7 @@ int main(int argc, char** argv)
         }
     }
 
+    XInitThreads();
     Display *dpy = XOpenDisplay(nullptr);// XOpenDisplay(NULL);
     Window root = DefaultRootWindow(dpy);
     GLint att[] = { GLX_RGBA, GLX_DEPTH_SIZE, 24, GLX_DOUBLEBUFFER, None };
@@ -33,8 +36,9 @@ int main(int argc, char** argv)
     MDK_NS::Player player;
     if (cv)
         player.setDecoders(MediaType::Video, {cv});
-    player.updateNativeSurface((void*)win, -1, -1, MDK_NS::Player::SurfaceType::X11);
-    player.setVideoSurfaceSize(800, 450);
+    SetGlobalOption("X11Display", dpy);
+    const auto handle = reinterpret_cast<void*>(static_cast<uintptr_t>(win));
+    player.updateNativeSurface(handle, 800, 450, Player::SurfaceType::X11);
     player.setMedia(argv[argc-1]);
     player.set(MDK_NS::State::Playing);
     while (true) {
@@ -43,13 +47,14 @@ int main(int argc, char** argv)
         if(xev.type == Expose) {
             XWindowAttributes gwa;
             XGetWindowAttributes(dpy, win, &gwa);
-            player.setVideoSurfaceSize((int)gwa.width, (int)gwa.height);
+            player.updateNativeSurface(handle, gwa.width, gwa.height, Player::SurfaceType::X11);
         } else if(xev.type == KeyPress) {
+            player.resizeSurface(-1, -1);
             XDestroyWindow(dpy, win);
             XCloseDisplay(dpy);
             return 0;
         } else if (xev.type == ConfigureNotify) {
-            player.setVideoSurfaceSize(xev.xconfigure.width, xev.xconfigure.height);
+            player.updateNativeSurface(handle, xev.xconfigure.width, xev.xconfigure.height, Player::SurfaceType::X11);
         }
     }
 }

@@ -26,7 +26,7 @@ if(HAVE_GLFW3)
   if (EXISTS ${Vulkan_INCLUDE_DIR})
     target_include_directories(glfwplay PRIVATE ${Vulkan_INCLUDE_DIR})
   endif()
-  target_link_libraries(glfwplay PRIVATE mdk ${GLFW_NAME} ${GLFW_DEP})
+  target_link_libraries(glfwplay PRIVATE mdk ${GLFW_NAME} ${GLFW_DEP} ${CMAKE_DL_LIBS})
 
   add_executable(PlaylistAsOne ${APPTYPE} PlayListAsOne.cpp)# ${CMAKE_CURRENT_BINARY_DIR}/app.rc)
   if (EXISTS ${Vulkan_INCLUDE_DIR})
@@ -35,7 +35,7 @@ if(HAVE_GLFW3)
   target_link_libraries(PlaylistAsOne PRIVATE mdk ${GLFW_NAME} ${GLFW_DEP})
 
   add_executable(multiplayers ${APPTYPE} multiplayers.cpp)
-  target_link_libraries(multiplayers PRIVATE mdk ${GLFW_NAME} ${GLFW_DEP})
+  target_link_libraries(multiplayers PRIVATE mdk ${GLFW_NAME} ${GLFW_DEP} ${CMAKE_DL_LIBS})
 
   add_executable(multiwindows ${APPTYPE} multiwindows.cpp)
   target_link_libraries(multiwindows PRIVATE mdk ${GLFW_NAME} ${GLFW_DEP})

@@ -383,6 +383,7 @@ int main(int argc, const char*  argv[])
             player->updateNativeSurface(state.native.window, fw, fh, state.native.type);
             glfwSetFramebufferSizeCallback(win[i], [](GLFWwindow* window, int width, int height) {
                 auto& state = *static_cast<WindowState*>(glfwGetWindowUserPointer(window));
+                state.native.resize(width, height);
                 state.player->updateNativeSurface(state.native.window, width, height, state.native.type);
             });
             //player.showSurface(); // let glfw process events. event handling in mdk is only implemented in win32 and x11 for now
