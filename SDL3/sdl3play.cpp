@@ -1,9 +1,9 @@
 /*
  * Copyright (c) 2016-2026 WangBin <wbsecg1 at gmail.com>
+ * AI participated
  * MDK SDK with SDL3 example
  */
 #include <mdk/Player.h>
-#include <mdk/RenderAPI.h>
 #ifdef _WIN32
 #include <d3d11.h>
 #include <d3d12.h>
@@ -11,6 +11,7 @@
 #if __has_include(<vulkan/vulkan_core.h>)
 # include <vulkan/vulkan_core.h>
 #endif
+#include <mdk/RenderAPI.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <cinttypes>
@@ -52,6 +53,7 @@ void parse_options(const char* opts, Func cb)
 
 struct NativeSurfaceInfo {
     void* handle = nullptr;
+    void* display = nullptr;
     Player::SurfaceType type = Player::SurfaceType::Auto;
 };
 
@@ -68,9 +70,11 @@ NativeSurfaceInfo nativeSurface(SDL_Window* window)
     if (driver && std::strcmp(driver, "x11") == 0) {
         const auto xwin = SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
         ns.handle = reinterpret_cast<void*>(static_cast<uintptr_t>(xwin));
+        ns.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
         ns.type = Player::SurfaceType::X11;
     } else if (driver && std::strcmp(driver, "wayland") == 0) {
         ns.handle = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);
+        ns.display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
         ns.type = Player::SurfaceType::Wayland;
     }
 #endif
@@ -258,6 +262,10 @@ int main(int argc, const char *argv[])
     } else {
         const auto ns = nativeSurface(window);
         if (ns.handle) {
+            if (ns.type == Player::SurfaceType::X11)
+                SetGlobalOption("X11Display", ns.display);
+            else if (ns.type == Player::SurfaceType::Wayland)
+                SetGlobalOption("wl_display*", ns.display);
             player.setRenderAPI(ra, ns.handle);
             player.updateNativeSurface(ns.handle, w, h, ns.type);
         } else {
@@ -356,7 +364,9 @@ int main(int argc, const char *argv[])
     }
 
     player.set(State::Stopped);
-    if (!ra)
+    if (ra)
+        player.resizeSurface(-1, -1);
+    else
         player.setVideoSurfaceSize(-1, -1);
     if (glctx)
         SDL_GL_DestroyContext(glctx);

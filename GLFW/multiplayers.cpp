@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2018-2026 WangBin <wbsecg1 at gmail.com>
+ * AI participated
  * MDK SDK example of multiple players
  */
 
@@ -50,6 +51,8 @@ _Pragma("weak glfwPlatformSupported")
 _Pragma("weak glfwGetPlatform")
 # endif
 #endif
+
+#include "native_surface.h"
 
 using namespace std;
 using namespace std::chrono;
@@ -266,6 +269,12 @@ int main(int argc, const char*  argv[])
     const int dim = (int)ceil(sqrt(nb_win));
     const int w =  mode->width/dim, h =  mode->height/dim - 40;
     std::vector<GLFWwindow*> win(nb_win);
+    struct WindowState {
+        vector<unique_ptr<Player>>* players;
+        Player* player;
+        glfw_example::NativeSurface native;
+    };
+    vector<WindowState> windows(nb_win);
     std::vector<std::unique_ptr<Player>> players(nb_win);
     auto now = steady_clock::now();
     for (int i = 0; i < nb_win; i++) {
@@ -310,10 +319,12 @@ int main(int argc, const char*  argv[])
 
         win[i] = glfwCreateWindow(w, h, ("MDK + GLFW multi-window" + to_string(i)).data(), nullptr, share ? win[0] : nullptr);
         if (!win[i]) {
-            glfwTerminate();
-            exit(EXIT_FAILURE);
+            return EXIT_FAILURE;
         }
-        glfwSetWindowUserPointer(win[i], &players);
+        auto& state = windows[i];
+        state.players = &players;
+        state.player = player.get();
+        glfwSetWindowUserPointer(win[i], &state);
 
         int fw = 0, fh = 0;
         glfwGetFramebufferSize(win[i], &fw, &fh);
@@ -330,7 +341,7 @@ int main(int argc, const char*  argv[])
                 gPause = !gPause;
                 break;
             case GLFW_KEY_RIGHT: {
-                auto& ps = *static_cast<vector<unique_ptr<Player>>*>(glfwGetWindowUserPointer(window));
+                auto& ps = *static_cast<WindowState*>(glfwGetWindowUserPointer(window))->players;
                 int64_t pos = -1;
                 for (auto& p : ps) {
                     if (pos < 0)
@@ -342,7 +353,7 @@ int main(int argc, const char*  argv[])
             }
                 break;
             case GLFW_KEY_LEFT: {
-                auto& ps = *static_cast<vector<unique_ptr<Player>>*>(glfwGetWindowUserPointer(window));
+                auto& ps = *static_cast<WindowState*>(glfwGetWindowUserPointer(window))->players;
                 int64_t pos = -1;
                 for (auto& p : ps) {
                     if (pos < 0)
@@ -363,21 +374,17 @@ int main(int argc, const char*  argv[])
         glfwShowWindow(win[i]);
 
         if (ra) {
-            auto surface_type = MDK_NS::Player::SurfaceType::Auto;
-#if defined(_WIN32)
-            auto hwnd = glfwGetWin32Window(win[0]);
-#elif defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)
-            auto hwnd = glfwGetCocoaWindow(win[0]);
-#elif defined(GLFW_EXPOSE_NATIVE_X11)
-            Window hwnd = 0;
-            if (!platform || platform == GLFW_PLATFORM_X11) {
-                if (glfwGetX11Window)
-                    hwnd = glfwGetX11Window(win[0]);
-                surface_type = MDK_NS::Player::SurfaceType::X11;
+            state.native = glfw_example::nativeSurface(win[i], ra->type(), platform);
+            if (!state.native.window) {
+                fprintf(stderr, "No compatible GLFW native window for the selected render API\n");
+                return EXIT_FAILURE;
             }
-#endif
-            player->setRenderAPI(ra, (void*)hwnd);
-            player->updateNativeSurface((void*)hwnd, -1, -1, surface_type);
+            player->setRenderAPI(ra, state.native.window);
+            player->updateNativeSurface(state.native.window, fw, fh, state.native.type);
+            glfwSetFramebufferSizeCallback(win[i], [](GLFWwindow* window, int width, int height) {
+                auto& state = *static_cast<WindowState*>(glfwGetWindowUserPointer(window));
+                state.player->updateNativeSurface(state.native.window, width, height, state.native.type);
+            });
             //player.showSurface(); // let glfw process events. event handling in mdk is only implemented in win32 and x11 for now
             //exit(EXIT_SUCCESS);
         }
@@ -410,8 +417,14 @@ int main(int argc, const char*  argv[])
             }
 
             if (glfwWindowShouldClose(w)) {
-                glfwMakeContextCurrent(w);
-                player->setVideoSurfaceSize(-1, -1);
+                if (ra) {
+                    glfwSetFramebufferSizeCallback(w, nullptr);
+                    player->resizeSurface(-1, -1);
+                    windows[i].native = {};
+                } else {
+                    glfwMakeContextCurrent(w);
+                    player->setVideoSurfaceSize(-1, -1);
+                }
                 player.reset();
 
                 const auto remaining = std::count_if(players.begin(), players.end(), [](const auto& p) { return p.get(); });
@@ -428,9 +441,17 @@ loopend:
     for (int i = 0; i < nb_win; ++i) {
         auto& player = players[i];
         auto& w = win[i];
-        // cleanup renderer and gl resources in render context(current)
-        glfwMakeContextCurrent(w);
-        player->setVideoSurfaceSize(-1, -1);
+        if (!player)
+            continue;
+        if (ra) {
+            glfwSetFramebufferSizeCallback(w, nullptr);
+            player->resizeSurface(-1, -1);
+            windows[i].native = {};
+        } else {
+            glfwMakeContextCurrent(w);
+            player->setVideoSurfaceSize(-1, -1);
+        }
+        player.reset();
     }
 //}
 end:

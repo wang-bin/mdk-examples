@@ -21,6 +21,7 @@
 #ifdef TEST_DRAW_FRAME
 #include "mdk/VideoFrame.h"
 #endif
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -64,6 +65,8 @@ _Pragma("weak glfwGetPlatform")
 # endif
 #endif
 
+#include "native_surface.h"
+
 using namespace MDK_NS;
 
 int64_t gSeekStep = 5000LL;
@@ -73,6 +76,7 @@ int vtrack = 0;
 int strack = 0;
 int program = -1;
 void* vid = nullptr;
+glfw_example::NativeSurface native_surface;
 int platform = 0;
 bool recreate = false;
 
@@ -719,9 +723,7 @@ int main(int argc, const char** argv)
         showHelp(argv[0]);
     if (record_url)
         player.record(record_url, record_fmt);
-    if (ra) {
-        //player.setRenderAPI(ra); // must set vo_opaque=surface if use updateNativeSurface(), except opengl
-    } else if (gpa_glfw) {
+    if (!ra && gpa_glfw) {
         glra.getProcAddress = [](const char* name, void*) {
             return (void*)glfwGetProcAddress(name); // requres a valid context
         };
@@ -793,9 +795,9 @@ int main(int argc, const char** argv)
         glfwGetWindowContentScale(win, &xscale, &yscale);
 #endif
         printf("************framebuffer size changed: %dx%d, scale: %f***********\n", w, h, xscale);
-        if (vid)
-            p->updateNativeSurface(vid, w, h); // for x11. win32/cocoa can detect size change
-        else
+        if (vid) {
+            p->updateNativeSurface(vid, w, h, native_surface.type);
+        } else
             p->setVideoSurfaceSize(w, h);
     });
 
@@ -943,22 +945,14 @@ int main(int argc, const char** argv)
     }
 
     if (ra) {
-        auto surface_type = MDK_NS::Player::SurfaceType::Auto;
-#if defined(_WIN32)
-        auto hwnd = glfwGetWin32Window(win);
-#elif defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)
-        auto hwnd = glfwGetCocoaWindow(win);
-#elif defined(GLFW_EXPOSE_NATIVE_X11)
-        Window hwnd = 0;
-        if (!platform || platform == GLFW_PLATFORM_X11) {
-            if (glfwGetX11Window)
-                hwnd = glfwGetX11Window(win);
-            surface_type = MDK_NS::Player::SurfaceType::X11;
+        native_surface = glfw_example::nativeSurface(win, ra->type(), platform);
+        vid = native_surface.window;
+        if (!vid) {
+            fprintf(stderr, "No compatible GLFW native window for the selected render API\n");
+            return EXIT_FAILURE;
         }
-#endif
-        vid = (void*)hwnd;
         player.setRenderAPI(ra, vid);
-        player.updateNativeSurface(vid, fw /*-1*/, fh /*-1*/, surface_type);
+        player.updateNativeSurface(vid, fw, fh, native_surface.type);
         //player.showSurface(); // let glfw process events. event handling in mdk is only implemented in win32 and x11 for now
         //exit(EXIT_SUCCESS);
     } else {
@@ -995,8 +989,13 @@ int main(int argc, const char** argv)
         else
             glfwWaitEvents();
     }
-    if (!ra) // will release internally if use native surface
-        player.setVideoSurfaceSize(-1, -1, vid); // it's better to cleanup gl renderer resources in current foreign context
+    if (ra) {
+        player.resizeSurface(-1, -1);
+        native_surface = {};
+        vid = nullptr;
+    } else {
+        player.setVideoSurfaceSize(-1, -1, vid);
+    }
 }
     glfwTerminate();
     exit(EXIT_SUCCESS);
