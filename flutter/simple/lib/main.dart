@@ -142,6 +142,16 @@ class VideoApp extends StatefulWidget {
 
 class _VideoAppState extends State<VideoApp> {
   late VideoPlayerController _controller;
+  bool _vulkan = false;
+
+  bool get _supportsVulkan =>
+      Platform.isAndroid || Platform.operatingSystem == 'ohos';
+
+  Future<void> _applyVulkan() async {
+    if (_supportsVulkan && _controller.value.isInitialized) {
+      await _controller.setVulkan(_vulkan);
+    }
+  }
 
   @override
   void initState() {
@@ -164,8 +174,12 @@ class _VideoAppState extends State<VideoApp> {
     _controller.addListener(() {
       setState(() {});
     });
-    _controller.initialize().then((_) {
+    _controller.initialize().then((_) async {
       // Ensure the first frame is shown after the video is initialized, even before the play button has been pressed.
+      await _applyVulkan();
+      if (!mounted) {
+        return;
+      }
       setState(() {});
       _controller.play();
     });
@@ -176,8 +190,12 @@ class _VideoAppState extends State<VideoApp> {
     _controller.addListener(() {
       setState(() {});
     });
-    _controller.initialize().then((_) {
+    _controller.initialize().then((_) async {
       // Ensure the first frame is shown after the video is initialized, even before the play button has been pressed.
+      await _applyVulkan();
+      if (!mounted) {
+        return;
+      }
       setState(() {});
       _controller.play();
     });
@@ -263,6 +281,19 @@ class _VideoAppState extends State<VideoApp> {
             },
             child: const Icon(Icons.screenshot),
           ),
+          if (_supportsVulkan) ...[
+            const SizedBox(width: 16.0),
+            const Text('Vulkan'),
+            Switch(
+              value: _vulkan,
+              onChanged: (value) async {
+                setState(() {
+                  _vulkan = value;
+                });
+                await _applyVulkan();
+              },
+            ),
+          ],
         ],
       ),
       body: Center(
